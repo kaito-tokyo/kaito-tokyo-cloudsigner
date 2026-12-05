@@ -58,5 +58,22 @@ jobs:
           DOCKER_BUILDKIT: "1"
         run: docker build --platform=linux/amd64 --tag=cloudsigner:test .
 
-      - name: Smoke test the image
-        run: ./scripts/smoke-test-image.sh cloudsigner:test
+      # Catches a JRE on which the bundled CodeSignTool no longer runs.
+      - name: Run CodeSignTool on the image's JRE
+        run: |
+          version="$(docker run --rm --entrypoint=/bin/sh cloudsigner:test \
+            -c 'cd "$CODE_SIGN_TOOL_PATH" && java -jar jar/code_sign_tool-*.jar --version')"
+          echo "$version"
+          grep -Eq '^v[0-9]+\.[0-9]+' <<<"$version"
+
+      # Catches a broken image layout: classpath, environment, user, entrypoint.
+      - name: Start the server
+        run: |
+          docker run --detach --name=cloudsigner --publish=127.0.0.1:8080:8080 \
+            --env=BUCKET=test --env=GOOGLE_CLOUD_PROJECT=test \
+            --env=ESIGNER_USERNAME=x --env=ESIGNER_PASSWORD=x \
+            --env=ESIGNER_CREDENTIAL_ID=x --env=ESIGNER_TOTP_SECRET=x \
+            cloudsigner:test
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz \
+            || { docker logs cloudsigner; exit 1; }

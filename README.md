@@ -43,9 +43,8 @@ sequenceDiagram
 | `conf/log4j2.xml` | CodeSignTool logging to standard output instead of `./logs` |
 | `conf/sandbox.properties` | CodeSignTool settings for the eSigner sandbox (`--build-arg ESIGNER_ENV=sandbox`) |
 | `googlecloud/` | gcloud scripts to run in Cloud Shell (setup, secrets, deployment), and the Cloud Build setup and configuration |
-| `scripts/smoke-test-image.sh` | Smoke test of a built image, run in CI |
 | `action.yml` | Composite action used by the repositories that sign |
-| `.github/workflows/test.yml` | Tests only (no deployment): Maven tests and the image smoke test |
+| `.github/workflows/java.yml` | Tests only (no deployment): Maven tests, and a build of the image that runs CodeSignTool and starts the server |
 
 ### Separation of permissions
 
@@ -194,11 +193,7 @@ To avoid signing twice in the same 30-second TOTP window, the next signing waits
 cd server && mvn verify
 ```
 
-To build the image and smoke test it as CI does:
-
-```bash
-docker build --platform=linux/amd64 --tag=cloudsigner:test . && scripts/smoke-test-image.sh cloudsigner:test
-```
+CI also builds the image, runs CodeSignTool on its JRE and checks that the server starts; see the `test-image` job in `.github/workflows/java.yml`.
 
 ## Sandbox
 
