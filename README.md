@@ -55,7 +55,7 @@ sequenceDiagram
 
 Deployment runs from Cloud Shell with the operator's own permissions. No deployment service account or key is created.
 
-The attribute condition of the WIF provider restricts, already at STS, the repository (by numeric ID, not by name, so a renamed or re-created repository cannot sign), the one workflow file of it whose jobs may sign (`job_workflow_ref`), and the ref (by default only `main` and tags).
+The attribute condition of the WIF provider restricts, already at STS, the repository (by numeric ID, not by name, so a renamed or re-created repository cannot sign), the one workflow file of it whose jobs may sign (`job_workflow_ref`), and the run (`SIGNER_RUN_CONDITION`: only a tag push by umireon, checked by numeric user ID and by who started the attempt, so that a re-run by someone else is rejected).
 
 ## Setup (Cloud Shell)
 
