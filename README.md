@@ -110,7 +110,7 @@ Builds the image with Cloud Shell's Docker, pushes it to Artifact Registry and d
 | `CLOUDSIGNER_CALLER_SERVICE_ACCOUNT` | Caller service account |
 | `CLOUDSIGNER_BUCKET` | Transfer bucket |
 
-Register them as GitHub organization variables, or as repository variables of the repositories that sign. None of them is secret.
+None of them is secret. The values of this deployment are the defaults of the inputs of `action.yml`; after a deployment that changes them (a new project, `NAME` or region), update those defaults.
 
 After updating the code or changing a secret, `git pull` and run `googlecloud/deploy.sh` again. The service refers to the `latest` secret versions, which are read when a new instance starts, so a redeployment picks them up.
 
@@ -147,11 +147,9 @@ jobs:
           files: |
             dist/app.exe
             dist/app.msi
-          service-url: ${{ vars.CLOUDSIGNER_URL }}
-          workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service-account: ${{ vars.CLOUDSIGNER_CALLER_SERVICE_ACCOUNT }}
-          bucket: ${{ vars.CLOUDSIGNER_BUCKET }}
 ```
+
+`service-url`, `workload-identity-provider`, `service-account` and `bucket` default to this deployment, so they are needed only to use another one.
 
 Signed files overwrite the originals in place. The job runs on Linux, macOS or Windows (bash) runners.
 
