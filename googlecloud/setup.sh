@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Creates or updates everything except the Cloud Run service. Run it from Cloud Shell; it is safe
-# to run again, for example after changing SIGNER_REPOSITORIES below.
+# to run again, for example after changing SIGNERS below.
 #
 # Self-contained: every setting is below, so the script acts on exactly what is committed here
 # and nothing else (no config file, no gcloud default project). The project, region and name
@@ -19,15 +19,17 @@ readonly PROJECT_ID="obs-plugins-authenticode-2026"
 readonly REGION="us-central1"
 readonly NAME="cloudsigner"
 
-# Numeric ID of the GitHub organization: gh api orgs/<org> --jq .id
-# The ID, not the name, so that a renamed or re-registered org cannot take over.
-readonly GITHUB_OWNER_ID="160049919" # kaito-tokyo
+# Who may sign: one entry per repository, "<repository ID> <workflow path>".
+# - The numeric repository ID (gh api repos/<owner>/<name> --jq .id), not the name, so that a
+#   renamed or re-created repository of the same name cannot sign.
+# - The one workflow file of that repository whose jobs may call the signer, matched against
+#   job_workflow_ref, so that a new or other workflow in the repository cannot sign. For a
+#   reusable workflow this is the called file, not the caller.
+readonly SIGNERS=(
+  "358081783 royshil/obs-backgroundremoval/.github/workflows/build-windows.yml"
+)
 
-# Repositories whose workflows may sign, separated by spaces.
-readonly SIGNER_REPOSITORIES="kaito-tokyo/your-app"
-
-# CEL over the GitHub OIDC token that a signing workflow must also satisfy.
-# Example for a protected environment instead: "assertion.environment == 'release'"
+# CEL over the GitHub OIDC token that a signing run must also satisfy: the ref it runs for.
 readonly SIGNER_REF_CONDITION="assertion.ref == 'refs/heads/main' || assertion.ref.startsWith('refs/tags/')"
 
 # Days after which files in the transfer bucket are deleted.
@@ -38,13 +40,6 @@ readonly SECRET_VERSION_DESTROY_TTL="7d"
 
 # Secret Manager secret IDs; googlecloud/set-secret.sh and googlecloud/deploy.sh use the same.
 readonly SECRETS=(esigner-username esigner-password esigner-credential-id esigner-totp-secret)
-
-case " $SIGNER_REPOSITORIES " in
-  *" kaito-tokyo/your-app "*)
-    echo "SIGNER_REPOSITORIES still lists the placeholder kaito-tokyo/your-app." >&2
-    exit 1
-    ;;
-esac
 
 readonly RUNTIME_SA="${NAME}-run@${PROJECT_ID}.iam.gserviceaccount.com"
 readonly CALLER_SA="${NAME}-caller@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -145,14 +140,17 @@ gcloud artifacts repositories set-cleanup-policies "$NAME" --location="$REGION" 
   --policy="$policy" --no-dry-run >/dev/null
 
 step "Workload Identity Federation for GitHub Actions"
-repos_cel=""
-for repo in $SIGNER_REPOSITORIES; do
-  repos_cel+="${repos_cel:+, }'${repo}'"
+repository_ids=()
+signers_cel=""
+for signer in "${SIGNERS[@]}"; do
+  read -r id workflow <<<"$signer"
+  repository_ids+=("$id")
+  signers_cel+="${signers_cel:+ || }(assertion.repository_id == '${id}' && assertion.job_workflow_ref.startsWith('${workflow}@'))"
 done
-# Checked before any IAM binding: tokens from outside the organization, from unlisted
-# repositories or from refs not allowed to sign are rejected by STS.
-condition="assertion.repository_owner_id == '${GITHUB_OWNER_ID}' && assertion.repository in [${repos_cel}] && (${SIGNER_REF_CONDITION})"
-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.repository_owner=assertion.repository_owner,attribute.ref=assertion.ref,attribute.workflow_ref=assertion.workflow_ref"
+# Checked before any IAM binding: tokens from unlisted repositories, from other workflows or
+# from refs not allowed to sign are rejected by STS.
+condition="(${signers_cel}) && (${SIGNER_REF_CONDITION})"
+mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.repository_id=assertion.repository_id"
 
 if ! gcloud iam workload-identity-pools describe "$POOL_ID" --location=global >/dev/null 2>&1; then
   gcloud iam workload-identity-pools create "$POOL_ID" --location=global \
@@ -174,18 +172,18 @@ fi
 
 # Each listed repository may act as the caller service account; repositories removed from the
 # list lose that right.
-prefix="principalSet://iam.googleapis.com/${POOL_NAME}/attribute.repository/"
-for repo in $SIGNER_REPOSITORIES; do
+prefix="principalSet://iam.googleapis.com/${POOL_NAME}/attribute.repository_id/"
+for id in "${repository_ids[@]}"; do
   gcloud iam service-accounts add-iam-policy-binding "$CALLER_SA" \
-    --member="${prefix}${repo}" --role=roles/iam.workloadIdentityUser \
+    --member="${prefix}${id}" --role=roles/iam.workloadIdentityUser \
     --condition=None --quiet >/dev/null
 done
 gcloud iam service-accounts get-iam-policy "$CALLER_SA" --format=json \
   | jq -r --arg p "$prefix" '.bindings[]? | select(.role == "roles/iam.workloadIdentityUser") | .members[] | select(startswith($p))' \
   | while read -r member; do
-      repo="${member#"$prefix"}"
-      if ! printf '%s\n' $SIGNER_REPOSITORIES | grep -qxF "$repo"; then
-        echo "Removing ${repo}"
+      id="${member#"$prefix"}"
+      if ! printf '%s\n' "${repository_ids[@]}" | grep -qxF "$id"; then
+        echo "Removing repository ${id}"
         gcloud iam service-accounts remove-iam-policy-binding "$CALLER_SA" \
           --member="$member" --role=roles/iam.workloadIdentityUser --quiet >/dev/null
       fi

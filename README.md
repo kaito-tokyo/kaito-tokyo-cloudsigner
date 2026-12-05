@@ -51,11 +51,11 @@ sequenceDiagram
 | Service account | Used by | Permissions |
 | --- | --- | --- |
 | `cloudsigner-run` | Cloud Run | Read the eSigner secrets, read and write the transfer bucket |
-| `cloudsigner-caller` | Workflows of `SIGNER_REPOSITORIES` | Invoke Cloud Run; only create objects under `in/` and read objects under `out/` in the bucket |
+| `cloudsigner-caller` | The workflows listed in `SIGNERS` | Invoke Cloud Run; only create objects under `in/` and read objects under `out/` in the bucket |
 
 Deployment runs from Cloud Shell with the operator's own permissions. No deployment service account or key is created.
 
-The attribute condition of the WIF provider restricts the organization (by numeric ID, not by name), the repositories and the ref (by default only `main` and tags) already at STS.
+The attribute condition of the WIF provider restricts, already at STS, the repository (by numeric ID, not by name, so a renamed or re-created repository cannot sign), the one workflow file of it whose jobs may sign (`job_workflow_ref`), and the ref (by default only `main` and tags).
 
 ## Setup (Cloud Shell)
 
@@ -77,7 +77,7 @@ Clone this repository in Cloud Shell. For a private repository, authenticate fir
 git clone https://github.com/kaito-tokyo/kaito-tokyo-cloudsigner.git && cd kaito-tokyo-cloudsigner
 ```
 
-There is no separate configuration file: each script carries the settings it uses at its top, committed to the repository and free of secrets. The repositories allowed to sign (`SIGNER_REPOSITORIES`) and the rest of the identity and storage settings are in `googlecloud/setup.sh`; the Cloud Run settings (`MALWARE_SCAN`, `ESIGNER_ENV`, `MEMORY`, `REQUEST_TIMEOUT`) are in `googlecloud/deploy.sh`. `PROJECT_ID`, `REGION` and `NAME` are repeated in every script and must match. To change a setting, commit the change so that it is reviewed and recorded, then run the script again.
+There is no separate configuration file: each script carries the settings it uses at its top, committed to the repository and free of secrets. The repositories and workflows allowed to sign (`SIGNERS`) and the rest of the identity and storage settings are in `googlecloud/setup.sh`; the Cloud Run settings (`MALWARE_SCAN`, `ESIGNER_ENV`, `MEMORY`, `REQUEST_TIMEOUT`) are in `googlecloud/deploy.sh`. `PROJECT_ID`, `REGION` and `NAME` are repeated in every script and must match. To change a setting, commit the change so that it is reviewed and recorded, then run the script again.
 
 ### 2. Create the resources
 
@@ -85,7 +85,7 @@ There is no separate configuration file: each script carries the settings it use
 googlecloud/setup.sh
 ```
 
-Enables the APIs and creates the service accounts, the secrets (still without values), the transfer bucket, Artifact Registry and Workload Identity Federation. It is safe to run any number of times. Run it again after changing `SIGNER_REPOSITORIES`: repositories removed from the list lose their access.
+Enables the APIs and creates the service accounts, the secrets (still without values), the transfer bucket, Artifact Registry and Workload Identity Federation. It is safe to run any number of times. Run it again after changing `SIGNERS`: repositories removed from the list lose their access.
 
 ### 3. Set the secret values
 
