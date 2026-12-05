@@ -68,7 +68,7 @@ The same scripts also run on a local Mac or Linux machine. That needs:
 - Docker (Docker Desktop or similar). The image is built for `linux/amd64` even on Apple Silicon; the Maven build runs natively, so it stays fast
 - jq
 
-The scripts select the `PROJECT_ID` of `googlecloud/config.env` through the `CLOUDSDK_CORE_PROJECT` environment variable, so gcloud's default project is left unchanged. `deploy.sh` does run `gcloud auth configure-docker`, which adds Artifact Registry credentials to `~/.docker/config.json`.
+The scripts select their embedded `PROJECT_ID` through the `CLOUDSDK_CORE_PROJECT` environment variable, so gcloud's default project is left unchanged. `deploy.sh` does run `gcloud auth configure-docker`, which adds Artifact Registry credentials to `~/.docker/config.json`.
 
 ### 1. Clone and configure
 
@@ -78,7 +78,7 @@ Clone this repository in Cloud Shell. For a private repository, authenticate fir
 git clone https://github.com/kaito-tokyo/kaito-tokyo-cloudsigner.git && cd kaito-tokyo-cloudsigner
 ```
 
-The settings are in `googlecloud/config.env`, which is committed to the repository and holds no secrets. To change them, such as the repositories allowed to sign (`SIGNER_REPOSITORIES`), commit the change to this file so that it is reviewed and recorded, then run `googlecloud/setup.sh` again.
+There is no separate configuration file: each script carries the settings it uses at its top, committed to the repository and free of secrets. The repositories allowed to sign (`SIGNER_REPOSITORIES`) and the rest of the identity and storage settings are in `googlecloud/setup.sh`; the Cloud Run settings (`MALWARE_SCAN`, `ESIGNER_ENV`, `MEMORY`, `REQUEST_TIMEOUT`) are in `googlecloud/deploy.sh`. `PROJECT_ID`, `REGION` and `NAME` are repeated in every script and must match. To change a setting, commit the change so that it is reviewed and recorded, then run the script again.
 
 ### 2. Create the resources
 
@@ -186,7 +186,7 @@ To avoid signing twice in the same 30-second TOTP window, the next signing waits
 
 ### Expected duration
 
-`scan_code` and `batch_sign` each start a JVM, so each takes a few seconds. Signing 100 files with scanning takes a few minutes. The Cloud Run timeout is `REQUEST_TIMEOUT` (900 seconds by default).
+`scan_code` and `batch_sign` each start a JVM, so each takes a few seconds. Signing 100 files with scanning takes a few minutes. The Cloud Run timeout is `REQUEST_TIMEOUT` in `googlecloud/deploy.sh` (900 seconds).
 
 ## Testing locally
 
@@ -202,4 +202,4 @@ docker build --platform=linux/amd64 --tag=cloudsigner:test . && scripts/smoke-te
 
 ## Sandbox
 
-To try SSL.com's eSigner sandbox (demo accounts), set `ESIGNER_ENV="sandbox"` in `googlecloud/config.env`, deploy, and put the sandbox credentials in Secret Manager. Running it in a project separate from production, or under a different `NAME`, is recommended.
+To try SSL.com's eSigner sandbox (demo accounts), set `ESIGNER_ENV="sandbox"` in `googlecloud/deploy.sh`, deploy, and put the sandbox credentials in Secret Manager. Running it in a project separate from production, or under a different `NAME`, is recommended.

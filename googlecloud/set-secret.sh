@@ -9,13 +9,22 @@
 #
 #   googlecloud/set-secret.sh                        # asks for all four values
 #   googlecloud/set-secret.sh esigner-password ...   # asks only for the named secrets
+#
+# Self-contained: every setting is below, so the script acts on exactly what is committed here
+# and nothing else (no config file, no gcloud default project). The project, region and name
+# are repeated in each script of this directory and must stay the same in all of them.
 
-. "$(dirname "$0")/lib.sh"
+set -euo pipefail
 
-all=()
-for entry in "${SECRETS[@]}"; do
-  all+=("${entry#*=}")
-done
+readonly PROJECT_ID="obs-plugins-authenticode-2026"
+
+# Secret Manager secret IDs, created by googlecloud/setup.sh.
+readonly SECRETS=(esigner-username esigner-password esigner-credential-id esigner-totp-secret)
+
+# Every gcloud call below targets PROJECT_ID, whatever the active gcloud configuration says.
+export CLOUDSDK_CORE_PROJECT="$PROJECT_ID"
+
+all=("${SECRETS[@]}")
 targets=("$@")
 if [ "${#targets[@]}" -eq 0 ]; then
   targets=("${all[@]}")

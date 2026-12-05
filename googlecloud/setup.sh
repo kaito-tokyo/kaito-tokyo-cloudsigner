@@ -5,11 +5,63 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Creates or updates everything except the Cloud Run service. Run it from Cloud Shell; it is safe
-# to run again, for example after changing SIGNER_REPOSITORIES in googlecloud/config.env.
+# to run again, for example after changing SIGNER_REPOSITORIES below.
+#
+# Self-contained: every setting is below, so the script acts on exactly what is committed here
+# and nothing else (no config file, no gcloud default project). The project, region and name
+# are repeated in each script of this directory and must stay the same in all of them.
 #
 # Secret values are never handled here: add them with googlecloud/set-secret.sh.
 
-. "$(dirname "$0")/lib.sh"
+set -euo pipefail
+
+readonly PROJECT_ID="obs-plugins-authenticode-2026"
+readonly REGION="us-central1"
+readonly NAME="cloudsigner"
+
+# Numeric ID of the GitHub organization: gh api orgs/<org> --jq .id
+# The ID, not the name, so that a renamed or re-registered org cannot take over.
+readonly GITHUB_OWNER_ID="160049919" # kaito-tokyo
+
+# Repositories whose workflows may sign, separated by spaces.
+readonly SIGNER_REPOSITORIES="kaito-tokyo/your-app"
+
+# CEL over the GitHub OIDC token that a signing workflow must also satisfy.
+# Example for a protected environment instead: "assertion.environment == 'release'"
+readonly SIGNER_REF_CONDITION="assertion.ref == 'refs/heads/main' || assertion.ref.startsWith('refs/tags/')"
+
+# Days after which files in the transfer bucket are deleted.
+readonly TRANSFER_TTL_DAYS="1"
+
+# How long a destroyed secret version stays disabled, and restorable, before it is gone.
+readonly SECRET_VERSION_DESTROY_TTL="7d"
+
+# Secret Manager secret IDs; googlecloud/set-secret.sh and googlecloud/deploy.sh use the same.
+readonly SECRETS=(esigner-username esigner-password esigner-credential-id esigner-totp-secret)
+
+case " $SIGNER_REPOSITORIES " in
+  *" kaito-tokyo/your-app "*)
+    echo "SIGNER_REPOSITORIES still lists the placeholder kaito-tokyo/your-app." >&2
+    exit 1
+    ;;
+esac
+
+readonly RUNTIME_SA="${NAME}-run@${PROJECT_ID}.iam.gserviceaccount.com"
+readonly CALLER_SA="${NAME}-caller@${PROJECT_ID}.iam.gserviceaccount.com"
+readonly BUCKET="${PROJECT_ID}-${NAME}-transfer"
+readonly REPOSITORY="${REGION}-docker.pkg.dev/${PROJECT_ID}/${NAME}"
+readonly POOL_ID="${NAME}-github"
+readonly PROVIDER_ID="github"
+
+# Every gcloud call below targets PROJECT_ID, whatever the active gcloud configuration says.
+export CLOUDSDK_CORE_PROJECT="$PROJECT_ID"
+
+PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
+readonly POOL_NAME="projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${POOL_ID}"
+
+step() {
+  printf '\n==> %s\n' "$*"
+}
 
 step "Enabling APIs"
 gcloud services enable \
@@ -37,8 +89,7 @@ step "Secret Manager secrets (values are added with googlecloud/set-secret.sh)"
 # Every version that is not destroyed is billed beyond six per billing account, so
 # googlecloud/set-secret.sh destroys the old versions when it adds a new one. With this TTL a
 # destroyed version is only disabled for a week, and can be re-enabled, before it is gone.
-for entry in "${SECRETS[@]}"; do
-  secret="${entry#*=}"
+for secret in "${SECRETS[@]}"; do
   if ! gcloud secrets describe "$secret" >/dev/null 2>&1; then
     gcloud secrets create "$secret" --replication-policy=automatic --version-destroy-ttl="$SECRET_VERSION_DESTROY_TTL"
   else
