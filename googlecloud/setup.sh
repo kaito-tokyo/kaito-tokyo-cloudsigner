@@ -114,12 +114,18 @@ if ! gcloud storage buckets describe "gs://${BUCKET}" >/dev/null 2>&1; then
 fi
 gcloud storage buckets update "gs://${BUCKET}" --lifecycle-file="$lifecycle"
 
-# The service reads in/ and writes out/. Callers may only create in in/ and read from out/.
+# The service reads in/ and writes out/. Callers may only create and read in in/ and read from
+# out/; they cannot overwrite or delete anything.
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
   --member="serviceAccount:${RUNTIME_SA}" --role=roles/storage.objectUser >/dev/null
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
   --member="serviceAccount:${CALLER_SA}" --role=roles/storage.objectCreator \
   --condition="title=in-prefix,expression=resource.name.startsWith('projects/_/buckets/${BUCKET}/objects/in/')" >/dev/null
+# gcloud storage cp looks up the destination object before uploading, so without read access
+# in in/ the upload fails with 403 instead of the 404 it expects for a new object.
+gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
+  --member="serviceAccount:${CALLER_SA}" --role=roles/storage.objectViewer \
+  --condition="title=in-prefix-read,expression=resource.name.startsWith('projects/_/buckets/${BUCKET}/objects/in/')" >/dev/null
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
   --member="serviceAccount:${CALLER_SA}" --role=roles/storage.objectViewer \
   --condition="title=out-prefix,expression=resource.name.startsWith('projects/_/buckets/${BUCKET}/objects/out/')" >/dev/null
