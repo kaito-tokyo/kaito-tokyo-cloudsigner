@@ -117,7 +117,8 @@ gcloud storage buckets update "gs://${BUCKET}" --lifecycle-file="$lifecycle"
 # The service reads in/ and writes out/. Callers may only create and read in in/ and read from
 # out/; they cannot overwrite or delete anything.
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
-  --member="serviceAccount:${RUNTIME_SA}" --role=roles/storage.objectUser >/dev/null
+  --member="serviceAccount:${RUNTIME_SA}" --role=roles/storage.objectUser \
+  --condition=None >/dev/null
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
   --member="serviceAccount:${CALLER_SA}" --role=roles/storage.objectCreator \
   --condition="title=in-prefix,expression=resource.name.startsWith('projects/_/buckets/${BUCKET}/objects/in/')" >/dev/null
