@@ -12,19 +12,17 @@ WORKDIR /src
 COPY server/ ./
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp package
 
-# SSL.com CodeSignTool, pinned by version and SHA-256.
-FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS codesigntool
+# SSL.com CodeSignTool, pinned by version and SHA-256: ADD fails the build if the download does
+# not match. ADD does not unpack a downloaded zip, so busybox unzip does.
+FROM --platform=$BUILDPLATFORM busybox:stable AS codesigntool
 ARG CODESIGNTOOL_VERSION=1.3.2
 ARG CODESIGNTOOL_SHA256=f14b1e1ef14bfa1fd00279c363aab0debbf5dcfba0e4bcdce5d22bb771de0e3a
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl unzip \
- && rm -rf /var/lib/apt/lists/*
-RUN curl -fsSL -o /tmp/cst.zip \
-      "https://github.com/SSLcom/CodeSignTool/releases/download/v${CODESIGNTOOL_VERSION}/CodeSignTool-v${CODESIGNTOOL_VERSION}.zip" \
- && echo "${CODESIGNTOOL_SHA256}  /tmp/cst.zip" | sha256sum -c - \
- && mkdir /opt/codesigntool \
- && unzip -q /tmp/cst.zip -d /opt/codesigntool -x '__MACOSX/*' \
- && rm -rf /opt/codesigntool/logs
+ADD --checksum=sha256:${CODESIGNTOOL_SHA256} \
+    https://github.com/SSLcom/CodeSignTool/releases/download/v${CODESIGNTOOL_VERSION}/CodeSignTool-v${CODESIGNTOOL_VERSION}.zip \
+    /tmp/cst.zip
+RUN mkdir -p /opt/codesigntool \
+ && unzip -q /tmp/cst.zip -d /opt/codesigntool \
+ && rm -rf /opt/codesigntool/__MACOSX /opt/codesigntool/logs
 # ESIGNER_ENV=sandbox switches to SSL.com's eSigner sandbox endpoints.
 ARG ESIGNER_ENV=production
 COPY conf/sandbox.properties /tmp/sandbox.properties
