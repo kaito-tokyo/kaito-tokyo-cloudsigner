@@ -5,7 +5,7 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/check.yml':
         - 'actions/checkout@v7.0.1'
-    '.github/workflows/test.yml':
+    '.github/workflows/java.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-java@v6.3.0'
 dependencies:
