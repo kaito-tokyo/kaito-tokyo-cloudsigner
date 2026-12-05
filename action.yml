@@ -23,7 +23,6 @@ inputs:
     required: true
   program-name:
     description: Program name shown when a signed MSI installer is run. Optional.
-    required: false
     default: ""
 
 outputs:
@@ -62,45 +61,27 @@ runs:
         request_id="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
         echo "request-id=${request_id}" >> "$GITHUB_OUTPUT"
 
+        # One path per line; read trims the surrounding blanks. The server rejects bad paths.
         files=()
-        while IFS= read -r line || [ -n "$line" ]; do
-          line="${line#"${line%%[![:space:]]*}"}"
-          line="${line%"${line##*[![:space:]]}"}"
-          [ -z "$line" ] && continue
-          line="${line#./}"
-          case "/$line/" in
-            //*|*/../*|*/./*|*//*) echo "::error::Invalid path: $line (use a relative path inside the workspace)"; exit 1 ;;
-          esac
-          if [ ! -f "$line" ]; then
-            echo "::error::File not found: $line"; exit 1
-          fi
-          files+=("$line")
+        while read -r f; do
+          [ -n "$f" ] && files+=("$f")
         done <<< "$FILES"
-        if [ "${#files[@]}" -eq 0 ]; then
-          echo "::error::No files to sign"; exit 1
-        fi
 
         for f in "${files[@]}"; do
           gcloud storage cp --quiet "$f" "gs://${BUCKET}/in/${request_id}/${f}"
         done
 
-        body="$(printf '%s\n' "${files[@]}" | jq -R . | jq -s --arg id "$request_id" --arg name "$PROGRAM_NAME" \
-          '{request_id: $id, files: .} + (if $name == "" then {} else {program_name: $name} end)')"
-        response="$(mktemp)"
-        status="$(curl -sS -o "$response" -w '%{http_code}' --max-time 900 \
-          -X POST "${SERVICE_URL%/}/sign" \
-          -H "Authorization: Bearer ${ID_TOKEN}" \
-          -H "Content-Type: application/json" \
-          -H "X-GitHub-Repository: ${GITHUB_REPOSITORY}" \
-          -H "X-GitHub-Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}" \
-          --data-binary "$body")"
-        if [ "$status" != "200" ]; then
-          echo "::error::Signing failed (HTTP ${status}) for request ${request_id}"
-          cat "$response"; echo
-          exit 1
-        fi
+        jq -n --arg id "$request_id" --arg name "$PROGRAM_NAME" \
+          '{request_id: $id, files: $ARGS.positional} + (if $name == "" then {} else {program_name: $name} end)' \
+          --args "${files[@]}" \
+          | curl -sS --fail-with-body --max-time 900 \
+              -H "Authorization: Bearer ${ID_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -H "X-GitHub-Repository: ${GITHUB_REPOSITORY}" \
+              -H "X-GitHub-Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}" \
+              --data-binary @- "${SERVICE_URL%/}/sign"
+        echo
 
         for f in "${files[@]}"; do
           gcloud storage cp --quiet "gs://${BUCKET}/out/${request_id}/${f}" "$f"
-          echo "Signed: $f"
         done
