@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# Builds the signer image from a commit of the public GitHub repository and pushes it to
+# Artifact Registry. Submitted by hand (see googlecloud/setup-cloudbuild.sh):
+#
+#   gcloud builds submit https://github.com/kaito-tokyo/kaito-tokyo-cloudsigner \
+#     --git-source-revision=<commit SHA> \
+#     --config=googlecloud/cloudbuild.yaml \
+#     --substitutions=_GIT_SHA=<the same commit SHA> \
+#     --project=... --region=... --service-account=...
+#
+# _GIT_SHA has no default, so a build without it is rejected before it starts. It names the
+# image and is recorded in its labels; the pushed digest appears in the build's results.
+
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    env:
+      # The Dockerfile uses BuildKit features ($BUILDPLATFORM, cache mounts).
+      - DOCKER_BUILDKIT=1
+    args:
+      - build
+      - --platform=linux/amd64
+      - --label=org.opencontainers.image.source=https://github.com/kaito-tokyo/kaito-tokyo-cloudsigner
+      - --label=org.opencontainers.image.revision=${_GIT_SHA}
+      - --tag=${LOCATION}-docker.pkg.dev/${PROJECT_ID}/cloudsigner/cloudsigner:${_GIT_SHA}
+      - .
+
+# Pushed by Cloud Build after the steps; the digest is then listed under results.images.
+images:
+  - ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/cloudsigner/cloudsigner:${_GIT_SHA}
+
+options:
+  # Required when the build runs as a user-specified service account.
+  logging: CLOUD_LOGGING_ONLY
+  # Record SLSA build provenance for the pushed image.
+  requestedVerifyOption: VERIFIED
+
+timeout: 1200s
