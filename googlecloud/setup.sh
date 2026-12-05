@@ -122,11 +122,15 @@ gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
   --member="serviceAccount:${CALLER_SA}" --role=roles/storage.objectCreator \
   --condition="title=in-prefix,expression=resource.name.startsWith('projects/_/buckets/${BUCKET}/objects/in/')" >/dev/null
-# gcloud storage cp looks up the destination object before uploading, so without read access
-# in in/ the upload fails with 403 instead of the 404 it expects for a new object.
+# Before uploading, gcloud storage cp GETs the destination object and, on 404, LISTs with the
+# destination name as prefix, to tell an object from a folder. Without read access in in/ both
+# fail with 403. A LIST is checked against the bucket, so it is limited by its prefix instead.
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
   --member="serviceAccount:${CALLER_SA}" --role=roles/storage.objectViewer \
   --condition="title=in-prefix-read,expression=resource.name.startsWith('projects/_/buckets/${BUCKET}/objects/in/')" >/dev/null
+gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
+  --member="serviceAccount:${CALLER_SA}" --role=roles/storage.objectViewer \
+  --condition="title=in-prefix-list,expression=api.getAttribute('storage.googleapis.com/objectListPrefix', '').startsWith('in/')" >/dev/null
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
   --member="serviceAccount:${CALLER_SA}" --role=roles/storage.objectViewer \
   --condition="title=out-prefix,expression=resource.name.startsWith('projects/_/buckets/${BUCKET}/objects/out/')" >/dev/null
