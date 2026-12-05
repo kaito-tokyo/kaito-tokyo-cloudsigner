@@ -51,7 +51,7 @@ sequenceDiagram
 | Service account | Used by | Permissions |
 | --- | --- | --- |
 | `cloudsigner-run` | Cloud Run | Read the eSigner secrets, read and write the transfer bucket |
-| `cloudsigner-caller` | The workflows listed in `SIGNERS` | Invoke Cloud Run; create and read objects under `in/` and read objects under `out/` in the bucket, but never overwrite or delete them |
+| `cloudsigner-caller` | The workflows listed in `SIGNERS` | Invoke Cloud Run; create, read and list objects under `in/` and read objects under `out/` in the bucket, but never overwrite or delete them |
 
 Deployment runs from Cloud Shell with the operator's own permissions. No deployment service account or key is created.
 
