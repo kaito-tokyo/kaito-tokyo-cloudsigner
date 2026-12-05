@@ -11,16 +11,16 @@ inputs:
     required: true
   service-url:
     description: URL of the signer Cloud Run service (CLOUDSIGNER_URL printed by googlecloud/deploy.sh).
-    required: true
+    default: https://cloudsigner-2srebs66jq-uc.a.run.app
   workload-identity-provider:
     description: Full resource name of the WIF provider (GCP_WORKLOAD_IDENTITY_PROVIDER printed by googlecloud/deploy.sh).
-    required: true
+    default: projects/521413000894/locations/global/workloadIdentityPools/cloudsigner-github/providers/github
   service-account:
     description: Caller service account email (CLOUDSIGNER_CALLER_SERVICE_ACCOUNT printed by googlecloud/deploy.sh).
-    required: true
+    default: cloudsigner-caller@obs-plugins-authenticode-2026.iam.gserviceaccount.com
   bucket:
     description: Transfer bucket name (CLOUDSIGNER_BUCKET printed by googlecloud/deploy.sh).
-    required: true
+    default: obs-plugins-authenticode-2026-cloudsigner-transfer
   program-name:
     description: Program name shown when a signed MSI installer is run. Optional.
     default: ""
