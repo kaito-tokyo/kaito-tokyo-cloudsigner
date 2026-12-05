@@ -31,9 +31,10 @@ readonly SIGNERS=(
 
 # CEL over the GitHub OIDC token that every signing run must also satisfy: only a run started
 # by umireon pushing a tag. actor_id is the numeric ID of who started the run, which a rename
-# does not change; triggering_actor is who started this attempt, so that someone else cannot
-# re-run it. gh api users/<login> --jq .id
-readonly SIGNER_RUN_CONDITION="assertion.event_name == 'push' && assertion.ref.startsWith('refs/tags/') && assertion.actor_id == '1067855' && assertion.triggering_actor == 'umireon'"
+# does not change (gh api users/<login> --jq .id). A re-run keeps the original actor, so
+# someone else with write access can re-run such a run, but only on the same commit.
+# The token has no claim for who started a re-run (triggering_actor is not in it).
+readonly SIGNER_RUN_CONDITION="assertion.event_name == 'push' && assertion.ref.startsWith('refs/tags/') && assertion.actor_id == '1067855'"
 
 # Days after which files in the transfer bucket are deleted.
 readonly TRANSFER_TTL_DAYS="1"
@@ -153,7 +154,9 @@ done
 # Checked before any IAM binding: tokens from unlisted repositories, from other workflows or
 # from runs not allowed to sign are rejected by STS.
 condition="(${signers_cel}) && (${SIGNER_RUN_CONDITION})"
-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.repository_id=assertion.repository_id"
+# Every claim that the condition checks is also mapped, as Google's guide for deployment
+# pipelines asks; repository_id is what the IAM bindings below match.
+mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.repository_id=assertion.repository_id,attribute.job_workflow_ref=assertion.job_workflow_ref,attribute.event_name=assertion.event_name,attribute.ref=assertion.ref,attribute.actor_id=assertion.actor_id"
 
 if ! gcloud iam workload-identity-pools describe "$POOL_ID" --location=global >/dev/null 2>&1; then
   gcloud iam workload-identity-pools create "$POOL_ID" --location=global \
